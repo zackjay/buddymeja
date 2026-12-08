@@ -10,8 +10,8 @@ android {
         applicationId 'com.msims.buddymeja'
         minSdk 31          // Android 12 ke atas (kebenaran Bluetooth baharu)
         targetSdk 34
-        versionCode 2
-        versionName '0.2-fasa1'
+        versionCode 3
+        versionName '0.3-fasa1'
     }
 
     // Kunci debug tetap (kata laluan lalai Android "android" - bukan rahsia)

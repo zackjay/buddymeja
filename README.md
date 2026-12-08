@@ -14,10 +14,10 @@ peranti BLE dengan perkhidmatan **Nordic UART**, menerima JSON satu-baris dan me
 ## Apa yang ada dalam Fasa 1
 
 - Iklan BLE + pelayan GATT Nordic UART, berjalan sebagai servis latar depan
-- Paparan: watak mochi berwarna-warni dengan antena, mata berkilau dan pipi merah jambu —
-  biru-ungu berkelip = sedia, pic-merah jambu dengan gelembung fikir = bekerja,
-  kuning melompat dengan "!" = perlu kebenaran, hijau pudina melompat dengan hati = diluluskan,
-  lilac tidur dengan "Zzz" = luar talian; bilangan sesi / berjalan / menunggu, token hari ini, aktiviti terkini, mesej terakhir Claude
+- Paparan: robot kecil yang comel (kepala besar, skrin muka bermata LED, antena, cakera telinga,
+  panel dada berlampu) — biru-ungu bermata sian = sedia, pic-merah jambu dengan mata fokus dan
+  gelembung fikir = bekerja, kuning melompat dengan belon "!" = perlu kebenaran, hijau pudina
+  melambai dengan hati = diluluskan, lilac tidur dengan "Zzz" = luar talian; bilangan sesi / berjalan / menunggu, token hari ini, aktiviti terkini, mesej terakhir Claude
 - Permintaan kebenaran: skrin menyala, getar + bunyi, kad LULUS/TOLAK; juga butang dalam notifikasi
   (LULUS dari skrin kunci memerlukan telefon dibuka kunci)
 - Balasan `status`, `name`, `owner`, `unpair`; pek watak (folder push) diterima dan di-ack tetapi belum dipaparkan
