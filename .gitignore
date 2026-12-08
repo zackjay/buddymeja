@@ -1,0 +1,12 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+*.jks
+*.keystore
+keystore.properties
+# Kunci debug tetap (kata laluan lalai Android, bukan rahsia) - dikecualikan daripada peraturan di atas
+!app/debug.keystore
