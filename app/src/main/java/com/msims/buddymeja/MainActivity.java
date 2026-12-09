@@ -77,6 +77,15 @@ public class MainActivity extends Activity implements BuddyState.Listener, Voice
     private TextView pcAsk;
     private LinearLayout pcButtons;
     private TextView heardText, replyText;
+    private TextView liveCaption;
+    private LinearLayout faceBox;
+    private boolean captionIsSpeech;
+    private final Runnable captionHider = () -> {
+        if (liveCaption != null && (voice == null || !voice.busy())) {
+            liveCaption.setVisibility(View.GONE);
+            captionIsSpeech = false;
+        }
+    };
 
     private VoiceController voice;
     private VoiceController.State vstate = VoiceController.State.OFF;
@@ -136,6 +145,7 @@ public class MainActivity extends Activity implements BuddyState.Listener, Voice
     @Override
     public void onVoiceState(VoiceController.State s) {
         vstate = s;
+        updateCaptionForState(s);
         if (voice.busy()) {
             lastInteraction = System.currentTimeMillis();
             convoAt = lastInteraction;
@@ -147,6 +157,7 @@ public class MainActivity extends Activity implements BuddyState.Listener, Voice
     @Override
     public void onHeard(String text, boolean partial) {
         heardText.setText("Anda: " + text + (partial ? "…" : ""));
+        showCaption(partial ? "🎙 " + text + "…" : "“" + text + "”", true);
         convoAt = System.currentTimeMillis();
         refresh();
     }
@@ -381,9 +392,24 @@ public class MainActivity extends Activity implements BuddyState.Listener, Voice
         noticeText.setPadding(dp(4), dp(6), dp(4), 0);
         noticeText.setVisibility(View.GONE);
 
-        // Watak
+        // Watak + kapsyen langsung arahan Zack di atasnya
         face = new FaceView(this);
         face.setOnClickListener(v -> voice.talkNow());
+        liveCaption = text(22, C_TEXT, true);
+        liveCaption.setGravity(Gravity.CENTER);
+        liveCaption.setMaxLines(3);
+        liveCaption.setEllipsize(TextUtils.TruncateAt.START);
+        GradientDrawable capBg = rounded(0xE61E1B3A, 22);
+        capBg.setStroke(dp(2), 0xFF22D3EE);
+        liveCaption.setBackground(capBg);
+        liveCaption.setPadding(dp(18), dp(12), dp(18), dp(12));
+        liveCaption.setVisibility(View.GONE);
+        faceBox = new LinearLayout(this);
+        faceBox.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams capLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        capLp.setMargins(dp(8), dp(6), dp(8), dp(2));
+        faceBox.addView(liveCaption, capLp);
+        faceBox.addView(face, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
         // Kiraan
         LinearLayout stats = new LinearLayout(this);
@@ -498,7 +524,7 @@ public class MainActivity extends Activity implements BuddyState.Listener, Voice
             body.setOrientation(LinearLayout.HORIZONTAL);
             LinearLayout left = new LinearLayout(this);
             left.setOrientation(LinearLayout.VERTICAL);
-            left.addView(face, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+            left.addView(faceBox, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
             left.addView(stats);
             LinearLayout right = new LinearLayout(this);
             right.setOrientation(LinearLayout.VERTICAL);
@@ -516,7 +542,7 @@ public class MainActivity extends Activity implements BuddyState.Listener, Voice
             body.addView(right, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.2f));
             content.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         } else {
-            content.addView(face, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+            content.addView(faceBox, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
             content.addView(stats);
             content.addView(promptCard, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0));
             content.addView(convoCard, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0));
@@ -722,6 +748,32 @@ public class MainActivity extends Activity implements BuddyState.Listener, Voice
     }
 
     // ------------------------------------------------------------------ tetapan
+
+    // ------------------------------------------------------------------ kapsyen langsung
+
+    private void showCaption(String text, boolean speech) {
+        if (liveCaption == null) return;
+        liveCaption.removeCallbacks(captionHider);
+        liveCaption.setText(text);
+        liveCaption.setTextColor(speech ? C_TEXT : C_MUTED);
+        liveCaption.setTextSize(speech ? 22 : 17);
+        captionIsSpeech = speech;
+        liveCaption.setVisibility(View.VISIBLE);
+    }
+
+    private void updateCaptionForState(VoiceController.State s) {
+        if (liveCaption == null) return;
+        if (s == VoiceController.State.LISTEN) {
+            // Mula mendengar: tunjuk petunjuk, tetapi kekalkan arahan terakhir jika masih dipaparkan
+            if (!captionIsSpeech || liveCaption.getVisibility() != View.VISIBLE) showCaption("🎙 Saya mendengar… sila bercakap", false);
+            else liveCaption.removeCallbacks(captionHider);
+        } else if (s == VoiceController.State.THINK) {
+            if (!captionIsSpeech) showCaption("…", false);
+        } else if (!voice.busy()) {
+            liveCaption.removeCallbacks(captionHider);
+            liveCaption.postDelayed(captionHider, 12_000);
+        }
+    }
 
     // ------------------------------------------------------------------ PC devpx
 
