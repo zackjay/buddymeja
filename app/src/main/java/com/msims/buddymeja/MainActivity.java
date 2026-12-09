@@ -81,7 +81,7 @@ public class MainActivity extends Activity implements BuddyState.Listener, Voice
     private LinearLayout faceBox;
     private boolean captionIsSpeech;
     private final Runnable captionHider = () -> {
-        if (liveCaption != null && (voice == null || !voice.busy())) {
+        if (this.liveCaption != null && (this.voice == null || !this.voice.busy())) {
             liveCaption.setVisibility(View.GONE);
             captionIsSpeech = false;
         }
