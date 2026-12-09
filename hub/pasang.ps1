@@ -8,7 +8,8 @@ param(
   [string]$Root = "C:\ProjectX",
   [string]$Relay = "https://jarvis.msims.tech/r/api.php",
   [string]$BrainModel = "sonnet",
-  [int]$PairTtl = 1800
+  [int]$PairTtl = 1800,
+  [switch]$NoLogin
 )
 $ErrorActionPreference = "Stop"
 $dst = Join-Path $env:USERPROFILE "JarvisHub"
@@ -94,7 +95,9 @@ Start-Sleep -Seconds 3
 
 # 7. Log masuk Claude Code (langganan Claude) jika belum
 function Test-ClaudeLogin { ((& $claude auth status 2>$null) | Out-String) -match '"loggedIn":\s*true' }
-if (-not (Test-ClaudeLogin)) {
+if ($NoLogin) {
+  Write-Host "Log masuk dilangkau (-NoLogin). Status: $((& $claude auth status 2>$null) | Out-String)"
+} elseif (-not (Test-ClaudeLogin)) {
   Write-Host "Claude Code belum log masuk. Membuka pelayar untuk log masuk akaun Claude..." -ForegroundColor Yellow
   $login = Start-Process $claude -ArgumentList "auth", "login", "--claudeai" -PassThru
   $deadline = (Get-Date).AddMinutes(15)
