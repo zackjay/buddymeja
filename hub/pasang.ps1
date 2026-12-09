@@ -42,6 +42,15 @@ if (-not $claude) {
   if (-not $claude) { throw "Claude Code gagal dipasang." }
 }
 Write-Host "Claude Code: $(& $claude --version)  ($claude)"
+$binDir = Split-Path $claude -Parent
+$userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+if ($userPath -notlike "*$binDir*") {
+  [Environment]::SetEnvironmentVariable("Path", ($userPath.TrimEnd(';') + ";" + $binDir), "User")
+  Refresh-Path
+  Write-Host "Ditambah ke PATH pengguna: $binDir"
+}
+Write-Host "Mengemas kini Claude Code..."
+try { & $claude update 2>&1 | Out-Host } catch { Write-Host "Kemas kini dilangkau: $_" }
 
 # 3. Muat turun fail hub terkini
 Write-Host "Memuat turun Jarvis Hub..."
@@ -81,6 +90,26 @@ if (-not (Test-Path (Join-Path $cfgDir "config.json"))) {
 # 6. Mulakan sekarang
 Start-Process wscript.exe -ArgumentList "`"$(Join-Path $dst 'mula-tersembunyi.vbs')`""
 Start-Sleep -Seconds 3
+
+# 7. Log masuk Claude Code (langganan Claude) jika belum
+function Test-ClaudeLogin { ((& $claude auth status 2>$null) | Out-String) -match '"loggedIn":\s*true' }
+if (-not (Test-ClaudeLogin)) {
+  Write-Host "Claude Code belum log masuk. Membuka pelayar untuk log masuk akaun Claude..." -ForegroundColor Yellow
+  $login = Start-Process $claude -ArgumentList "auth", "login", "--claudeai" -PassThru
+  $deadline = (Get-Date).AddMinutes(15)
+  while (-not (Test-ClaudeLogin) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 5 }
+  if (Test-ClaudeLogin) {
+    Write-Host "Claude Code sudah log masuk." -ForegroundColor Green
+    & "$dst\henti-hub.cmd" | Out-Null
+    Start-Sleep -Seconds 2
+    Start-Process wscript.exe -ArgumentList "`"$(Join-Path $dst 'mula-tersembunyi.vbs')`""
+    Start-Sleep -Seconds 3
+  } else {
+    Write-Host "Log masuk belum selesai. Jalankan: claude auth login" -ForegroundColor Yellow
+  }
+} else {
+  Write-Host "Claude Code sudah log masuk."
+}
 try {
   $h = Invoke-RestMethod "http://127.0.0.1:47821/health" -TimeoutSec 5
   Write-Host "Jarvis Hub BERJALAN (v$($h.v))." -ForegroundColor Green
