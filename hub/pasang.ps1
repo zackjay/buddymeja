@@ -9,7 +9,8 @@ param(
   [string]$Relay = "https://jarvis.msims.tech/r/api.php",
   [string]$BrainModel = "sonnet",
   [int]$PairTtl = 1800,
-  [switch]$NoLogin
+  [switch]$NoLogin,
+  [switch]$NoPair
 )
 $ErrorActionPreference = "Stop"
 $dst = Join-Path $env:USERPROFILE "JarvisHub"
@@ -86,7 +87,7 @@ if (-not (Test-Path (Join-Path $cfgDir "config.json"))) {
   & $node (Join-Path $dst "jarvis-hub.js") setup --relay $Relay --reg $Reg --root $Root --brain-model $BrainModel --ttl $PairTtl
 } else {
   Write-Host "Konfigurasi sedia ada dikekalkan ($cfgDir\config.json)."
-  & $node (Join-Path $dst "jarvis-hub.js") pair --ttl $PairTtl
+  if (-not $NoPair) { & $node (Join-Path $dst "jarvis-hub.js") pair --ttl $PairTtl }
 }
 
 # 6. Mulakan sekarang

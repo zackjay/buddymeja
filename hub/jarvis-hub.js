@@ -20,9 +20,10 @@ const { ClaudeSession, resolveClaude } = require('./lib/claude-session');
 const { RelayClient } = require('./lib/relay');
 const { listProjects, matchProject } = require('./lib/projects');
 const { describeTool, describeAsk, firstSentences, clip } = require('./lib/narrate');
-const { openApp, describeApps } = require('./lib/apps');
+const { openApp, describeApps, CATALOG } = require('./lib/apps');
+const { findDesktopMcp, mcpVerdict, buildTask } = require('./lib/print3d');
 
-const VERSION = '0.5.1';
+const VERSION = '0.5.2';
 const HOME = process.env.JARVIS_HOME || path.join(os.homedir(), '.jarvis-hub');
 const CONFIG = path.join(HOME, 'config.json');
 const STATE = path.join(HOME, 'state.json');
@@ -104,6 +105,7 @@ Zack bercakap kepada anda melalui telefon; setiap jawapan anda akan DIBACAKAN de
 - Mesej yang bermula dengan [LAPORAN SISTEM] datang daripada Hub, bukan Zack: ringkaskan hasil kerja Claude Code untuk Zack (apa yang siap, apa yang perlu dia semak, atau masalah). Jangan baca kod.
 - Baris <status> di awal mesej Zack ialah keadaan semasa PC; gunakan sebagai konteks, jangan baca kepada Zack.
 - "Buka Epic / Unreal / Blender / Bambu Studio" (atau aplikasi lain di PC) -> buka_aplikasi. Untuk "buka projek X dalam Unreal" atau "buka Unreal untuk SimHarvester", isi projek supaya fail .uproject projek itu dibuka. Jangan isi projek jika Zack tidak menyebut projek.
+- "Semak / slice model untuk cetak", "model mana yang sedia dicetak", "berapa lama nak cetak X" -> semak_cetakan (lalai folder X3D_PRINT; isi fail jika Zack sebut model tertentu). Semakan ini tidak pernah mula cetak.
 - Kelulusan ("lulus"/"tolak") dikendalikan terus oleh telefon; anda tidak perlu menguruskannya.
 - Jangan reka status atau hasil. Jika tidak pasti, semak dengan status_pc.
 Tarikh hari ini: ${new Date().toLocaleDateString('ms-MY', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}.`;
@@ -245,13 +247,14 @@ function runHub() {
     return { error: `Tiada projek bernama "${query}" dalam ${cfg.projectsRoot}.` };
   }
 
-  function startProjectSession(p, { fresh = false, noContinue = false } = {}) {
+  function startProjectSession(p, { fresh = false, noContinue = false, mcpConfig = null, autoBash = false, print = false } = {}) {
     const args = ['--permission-mode', cfg.permissionMode || 'acceptEdits', '--append-system-prompt', PROJECT_APPEND];
+    if (mcpConfig) args.push('--mcp-config', mcpConfig);
     if (cfg.projectModel) args.push('--model', cfg.projectModel);
     const usedContinue = !fresh && !noContinue;
     if (usedContinue) args.push('--continue');
     const s = new ClaudeSession({ name: p.name, cwd: p.dir, args, claude, env: {} });
-    const proj = { s, name: p.name, dir: p.dir, last: 'baru dibuka', lastSpoken: 0, usedContinue, queue: [] };
+    const proj = { s, name: p.name, dir: p.dir, last: 'baru dibuka', lastSpoken: 0, usedContinue, queue: [], autoBash, print, opts: { mcpConfig, autoBash, print } };
     sessions.set(p.name, proj);
 
     s.on('tool_use', (b, sub) => {
@@ -281,7 +284,7 @@ function runHub() {
       // --continue gagal kerana tiada perbualan lama -> cuba semula sebagai sesi baharu
       if (proj.usedContinue && !s.gotInit && !proj.closing && Date.now() - s.started < 30000) {
         log(`${proj.name}: tiada perbualan untuk disambung; mula sesi baharu`);
-        const np = startProjectSession({ name: proj.name, dir: proj.dir }, { noContinue: true });
+        const np = startProjectSession({ name: proj.name, dir: proj.dir }, { ...proj.opts, noContinue: true });
         for (const q of proj.queue) np.s.send(q);
         return;
       }
@@ -314,8 +317,11 @@ function runHub() {
     } else if (tool === 'Bash' || tool === 'PowerShell') {
       const c = String(input.command || '');
       if (DANGER.test(c)) verdict = 'ask';
-      else if (SAFE_CMD.test(c) || state.autoBash) verdict = 'allow';
-    } else if (state.autoBash && tool.startsWith('mcp__')) verdict = 'allow';
+      else if (SAFE_CMD.test(c) || state.autoBash || proj.autoBash) verdict = 'allow';
+    } else if (tool.startsWith('mcp__')) {
+      if (proj.print) verdict = mcpVerdict(tool);
+      else if (state.autoBash) verdict = 'allow';
+    }
 
     if (verdict === 'allow') {
       proj.s.answerPermission(req.requestId, req.toolUseId, { behavior: 'allow', updatedInput: input });
@@ -440,6 +446,33 @@ function runHub() {
         log('buka_aplikasi: ' + r);
         relay.send({ t: 'activity', project: project ? project.name : 'PC', text: r, speak: false, kind: 'app' });
         return r;
+      }
+      case 'semak_cetakan': {
+        let folder = path.join(cfg.projectsRoot, 'X3D_PRINT');
+        if (a.folder) {
+          if (path.isAbsolute(a.folder)) folder = a.folder;
+          else { const f = findProject(a.folder); if (f.error) return f.error; folder = f.project.dir; }
+        }
+        if (!fs.existsSync(folder)) return `Folder ${folder} tidak dijumpai.`;
+        const name = 'Cetak3D';
+        let proj = sessions.get(name);
+        const busyNow = proj && proj.s.busy;
+        if (!proj || proj.dir !== folder || !proj.s.alive) {
+          if (proj) { proj.closing = true; proj.s.stop(); sessions.delete(name); }
+          const mcp = findDesktopMcp(/bambu/i);
+          let mcpConfig = null;
+          if (mcp) {
+            mcpConfig = path.join(HOME, 'cetak-mcp.json');
+            writeJson(mcpConfig, { mcpServers: { 'bambu-printer': mcp.config } });
+            log(`semak_cetakan: guna MCP ${mcp.name} (${mcp.source})`);
+          } else log('semak_cetakan: MCP Bambu tidak dijumpai; guna CLI');
+          proj = startProjectSession({ name, dir: folder }, { fresh: true, mcpConfig, autoBash: true, print: true });
+          proj.mcpName = mcp ? 'bambu-printer' : null;
+        }
+        const bambu = CATALOG.find((c) => c.key === 'bambu');
+        const files = Array.isArray(a.fail) ? a.fail : a.fail ? String(a.fail).split(/\s*,\s*/) : [];
+        sendToProject(proj, buildTask({ files, folder, bambuExe: bambu && bambu.find(), hasMcp: !!proj.mcpName, mcpName: proj.mcpName, note: a.nota }));
+        return `${busyNow ? 'Semakan sebelum ini masih berjalan; tugasan ini dimasukkan ke giliran. ' : ''}Semakan & slicing dimulakan dalam ${folder}${files.length ? ' untuk ' + files.join(', ') : ' untuk model terbaru'}. Ia tidak akan menghantar apa-apa ke pencetak. Laporan akan dibacakan bila siap.`;
       }
       case 'mod_kelulusan':
         state.autoBash = a.mod === 'auto'; saveState(); sendState();

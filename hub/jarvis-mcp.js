@@ -68,6 +68,19 @@ const TOOLS = [
     },
   },
   {
+    name: 'semak_cetakan',
+    description: 'Semak dan slice model 3D yang hendak dicetak dengan Bambu Studio (pencetak Bambu Lab P1S) dan hasilkan laporan: status setiap model, masa cetak, berat filamen, amaran/ralat dan cadangan. Lalai: fail terbaru dalam C:\\ProjectX\\X3D_PRINT. Tidak menghantar apa-apa ke pencetak. Laporan akhir sampai sebagai mesej [LAPORAN].',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fail: { type: 'string', description: 'Pilihan: nama model (dipisah koma), cth "panel12_casing_kiri, token30"' },
+        folder: { type: 'string', description: 'Pilihan: nama projek atau laluan folder lain' },
+        nota: { type: 'string', description: 'Pilihan: keperluan tambahan Zack, cth "guna PETG", "10 keping"' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'mod_kelulusan',
     description: 'Tukar mod kelulusan arahan terminal untuk semua projek: "tanya" (lalai, setiap arahan perlu "lulus" Zack) atau "auto" (arahan biasa diluluskan automatik; arahan berbahaya seperti padam, push, format masih ditanya). Hanya guna bila Zack minta secara jelas.',
     inputSchema: {
