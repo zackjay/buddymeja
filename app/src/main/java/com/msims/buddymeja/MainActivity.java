@@ -458,9 +458,9 @@ public class MainActivity extends Activity implements BuddyState.Listener, Voice
 
         // Kad PC devpx (Jarvis Hub)
         pcCard = card();
-        GradientDrawable pb = rounded(0xFF1A1530, 18);
-        pb.setStroke(dp(1), 0xFFA855F7);
-        pcCard.setBackground(pb);
+        GradientDrawable pcBg = rounded(0xFF1A1530, 18);
+        pcBg.setStroke(dp(1), 0xFFA855F7);
+        pcCard.setBackground(pcBg);
         pcTitle = text(14, C_TEXT, true);
         pcLog = text(13, C_MUTED, false);
         pcLog.setPadding(0, dp(6), 0, 0);
