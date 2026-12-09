@@ -91,6 +91,21 @@ public final class PcLink {
         return sb.toString().trim();
     }
 
+    // Teks yang sudah direkod ke Sejarah oleh PcLink (supaya MainActivity tidak merekod dua kali)
+    private static final ArrayDeque<String> RECENT = new ArrayDeque<>();
+
+    public static synchronized boolean loggedRecently(String text) {
+        return text != null && RECENT.contains(text.trim());
+    }
+
+    private void hist(String kind, String text, String spoken) {
+        History.add(app, kind, text);
+        synchronized (PcLink.class) {
+            RECENT.addLast((spoken != null ? spoken : text).trim());
+            while (RECENT.size() > 30) RECENT.removeFirst();
+        }
+    }
+
     private static synchronized void addLog(String s) {
         LOG.addLast(s);
         while (LOG.size() > MAX_LOG) LOG.removeFirst();
@@ -151,6 +166,7 @@ public final class PcLink {
 
     /** Jawab kelulusan yang sedang menunggu (qid null = yang paling awal). */
     public void decide(String qid, boolean allow) {
+        final String askText = pendingText;
         JSONObject m = obj("t", "decision", "allow", allow);
         String q = qid != null ? qid : pendingQid;
         if (q != null) put(m, "qid", q);
@@ -160,6 +176,7 @@ public final class PcLink {
         }
         cancelNotification();
         addLog((allow ? "✔ Lulus" : "✖ Tolak"));
+        History.add(app, allow ? "ok" : "no", (allow ? "Diluluskan" : "Ditolak") + (askText.isEmpty() ? "" : ": " + askText));
         send(m);
         emit(obj("t", "link"));
     }
@@ -257,14 +274,19 @@ public final class PcLink {
                 lastActivity = (m.optString("project", "").isEmpty() ? "" : m.optString("project") + ": ")
                         + m.optString("text", "");
                 addLog("• " + lastActivity);
+                hist("act", lastActivity, m.optString("text", ""));
                 break;
             case "ask":
                 pendingQid = m.optString("qid", null);
                 pendingText = m.optString("text", "");
                 addLog("? " + pendingText);
+                hist("ask", pendingText, null);
                 showAskNotification(pendingQid, pendingText, m.optString("detail", ""));
                 break;
             case "ask_done":
+                if (!"telefon".equals(m.optString("by", "telefon"))) {
+                    History.add(app, "no", "Tidak dijawab / dibatalkan (" + m.optString("by", "") + ")");
+                }
                 if (m.optString("qid", "").equals(pendingQid)) {
                     pendingQid = null;
                     pendingText = "";
@@ -275,9 +297,12 @@ public final class PcLink {
                 busy = false;
                 addLog((m.optBoolean("ok", true) ? "✔ " : "✖ ") + m.optString("project", "") + " selesai ("
                         + m.optInt("secs", 0) + " s)");
+                History.add(app, "done", m.optString("project", "") + (m.optBoolean("ok", true) ? " selesai" : " berhenti/ralat")
+                        + " (" + m.optInt("secs", 0) + " s)\n" + m.optString("text", ""));
                 break;
             case "reply":
                 addLog("Jarvis: " + m.optString("text", ""));
+                hist("jarvis", m.optString("text", ""), null);
                 break;
             default:
                 break;

@@ -158,6 +158,7 @@ public class MainActivity extends Activity implements BuddyState.Listener, Voice
     public void onHeard(String text, boolean partial) {
         heardText.setText("Anda: " + text + (partial ? "…" : ""));
         showCaption(partial ? "🎙 " + text + "…" : "“" + text + "”", true);
+        if (!partial) History.add(this, "you", text);
         convoAt = System.currentTimeMillis();
         refresh();
     }
@@ -165,6 +166,7 @@ public class MainActivity extends Activity implements BuddyState.Listener, Voice
     @Override
     public void onReply(String text) {
         replyText.setText(VoiceIntents.NAME + ": " + text);
+        if (!PcLink.loggedRecently(text)) History.add(this, "jarvis", text);
         convoAt = System.currentTimeMillis();
         refresh();
     }
@@ -377,6 +379,11 @@ public class MainActivity extends Activity implements BuddyState.Listener, Voice
         statusText.setMaxLines(2);
         statusText.setEllipsize(TextUtils.TruncateAt.END);
         header.addView(statusText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        TextView hist = text(24, C_MUTED, false);
+        hist.setText("📜");
+        hist.setPadding(dp(12), dp(4), dp(4), dp(4));
+        hist.setOnClickListener(v -> showHistory());
+        header.addView(hist);
         TextView mic = text(24, C_MUTED, false);
         mic.setText("🎤");
         mic.setPadding(dp(12), dp(4), dp(4), dp(4));
@@ -749,6 +756,70 @@ public class MainActivity extends Activity implements BuddyState.Listener, Voice
 
     // ------------------------------------------------------------------ tetapan
 
+    // ------------------------------------------------------------------ sejarah perbualan
+
+    private static boolean histShowActivity = true;
+
+    private void showHistory() {
+        java.util.List<History.Entry> list = History.load(this);
+        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
+        java.text.SimpleDateFormat tf = new java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault());
+        java.text.SimpleDateFormat df = new java.text.SimpleDateFormat("EEEE, d MMM yyyy", new java.util.Locale("ms", "MY"));
+        String lastDay = "";
+        for (History.Entry e : list) {
+            boolean act = "act".equals(e.kind);
+            if (act && !histShowActivity) continue;
+            String day = df.format(new java.util.Date(e.ts));
+            if (!day.equals(lastDay)) {
+                lastDay = day;
+                appendSpan(sb, (sb.length() > 0 ? "\n" : "") + "— " + day + " —\n", C_MUTED, true, 0.85f);
+            }
+            appendSpan(sb, tf.format(new java.util.Date(e.ts)) + "  ", C_MUTED, false, 0.8f);
+            switch (e.kind) {
+                case "you": appendSpan(sb, "🗣 Anda: ", 0xFF22D3EE, true, 1f); appendSpan(sb, e.text, C_TEXT, false, 1f); break;
+                case "jarvis": appendSpan(sb, "🤖 Jarvis: ", C_GREEN, true, 1f); appendSpan(sb, e.text, C_TEXT, false, 1f); break;
+                case "ask": appendSpan(sb, "❓ " + e.text, C_AMBER, true, 1f); break;
+                case "ok": appendSpan(sb, "✔ " + e.text, C_GREEN, false, 0.95f); break;
+                case "no": appendSpan(sb, "✖ " + e.text, C_RED, false, 0.95f); break;
+                case "done": appendSpan(sb, "🏁 " + e.text, 0xFFA855F7, false, 0.95f); break;
+                default: appendSpan(sb, "• " + e.text, C_MUTED, false, 0.85f);
+            }
+            sb.append("\n");
+        }
+        if (sb.length() == 0) sb.append("Belum ada perbualan. Sebut \"Hai Jarvis\" untuk mula.");
+        TextView tv = text(15, C_TEXT, false);
+        tv.setText(sb);
+        tv.setTextIsSelectable(true);
+        tv.setLineSpacing(0, 1.15f);
+        tv.setPadding(dp(16), dp(8), dp(16), dp(8));
+        ScrollView sv = new ScrollView(this);
+        sv.addView(tv);
+        sv.post(() -> sv.fullScroll(View.FOCUS_DOWN));
+        new AlertDialog.Builder(this)
+                .setTitle("Sejarah perbualan Jarvis (" + list.size() + ")")
+                .setView(sv)
+                .setPositiveButton("Tutup", null)
+                .setNeutralButton(histShowActivity ? "Sembunyi aktiviti" : "Tunjuk aktiviti", (d, w) -> {
+                    histShowActivity = !histShowActivity;
+                    showHistory();
+                })
+                .setNegativeButton("Kosongkan", (d, w) -> new AlertDialog.Builder(this)
+                        .setMessage("Padam semua sejarah perbualan dalam telefon ini?")
+                        .setPositiveButton("Padam", (d2, w2) -> History.clear(this))
+                        .setNegativeButton("Batal", null)
+                        .show())
+                .show();
+    }
+
+    private static void appendSpan(android.text.SpannableStringBuilder sb, String text, int color, boolean bold, float size) {
+        int start = sb.length();
+        sb.append(text);
+        int end = sb.length();
+        sb.setSpan(new android.text.style.ForegroundColorSpan(color), start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if (bold) sb.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if (size != 1f) sb.setSpan(new android.text.style.RelativeSizeSpan(size), start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
+
     // ------------------------------------------------------------------ kapsyen langsung
 
     private void showCaption(String text, boolean speech) {
@@ -939,6 +1010,9 @@ public class MainActivity extends Activity implements BuddyState.Listener, Voice
         boolean ann = Prefs.announcePrompts(this);
         labels.add(VoiceIntents.NAME + " sebut permintaan kebenaran: " + (ann ? "HIDUP" : "MATI"));
         actions.add(() -> Prefs.setAnnouncePrompts(this, !ann));
+
+        labels.add("📜 Sejarah perbualan");
+        actions.add(this::showHistory);
 
         String pcState = !PcLink.paired(this) ? "belum dipadankan" : PcLink.hubOnline ? "dalam talian" : "dipadankan";
         labels.add("PC devpx (Jarvis Hub): " + pcState + "…");
