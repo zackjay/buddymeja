@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.msims.buddymeja.VoiceTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-09T07:52:26" hostname="runnervm5g69j" time="0.014">
+  <properties/>
+  <testcase name="wakeWordDetection" classname="com.msims.buddymeja.VoiceTest" time="0.006"/>
+  <testcase name="forSpeechRemovesMarkdown" classname="com.msims.buddymeja.VoiceTest" time="0.001"/>
+  <testcase name="parsesResponseText" classname="com.msims.buddymeja.VoiceTest" time="0.001"/>
+  <testcase name="normalizeStripsAccentsAndPunctuation" classname="com.msims.buddymeja.VoiceTest" time="0.001"/>
+  <testcase name="statusEndStop" classname="com.msims.buddymeja.VoiceTest" time="0.002"/>
+  <testcase name="friendlyErrors" classname="com.msims.buddymeja.VoiceTest" time="0.0"/>
+  <testcase name="approveAndDenyOnlyWithPendingPrompt" classname="com.msims.buddymeja.VoiceTest" time="0.002"/>
+  <testcase name="buildsRequestBody" classname="com.msims.buddymeja.VoiceTest" time="0.001"/>
+  <testcase name="systemPromptCarriesStatus" classname="com.msims.buddymeja.VoiceTest" time="0.0"/>
+  <testcase name="statusSentence" classname="com.msims.buddymeja.VoiceTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

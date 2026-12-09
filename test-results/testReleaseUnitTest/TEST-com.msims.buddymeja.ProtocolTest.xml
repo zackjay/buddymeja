@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.msims.buddymeja.ProtocolTest" tests="16" skipped="0" failures="0" errors="0" timestamp="2026-12-09T07:52:26" hostname="runnervm5g69j" time="0.027">
+  <properties/>
+  <testcase name="parsesTurnText" classname="com.msims.buddymeja.ProtocolTest" time="0.006"/>
+  <testcase name="framerKeepsMultibyteCharsSplitAcrossChunks" classname="com.msims.buddymeja.ProtocolTest" time="0.002"/>
+  <testcase name="chunkSplitsAndAddsNewline" classname="com.msims.buddymeja.ProtocolTest" time="0.0"/>
+  <testcase name="statusAckFormat" classname="com.msims.buddymeja.ProtocolTest" time="0.001"/>
+  <testcase name="badJsonIsUnknown" classname="com.msims.buddymeja.ProtocolTest" time="0.0"/>
+  <testcase name="permissionMessageMatchesReference" classname="com.msims.buddymeja.ProtocolTest" time="0.001"/>
+  <testcase name="ackFormat" classname="com.msims.buddymeja.ProtocolTest" time="0.0"/>
+  <testcase name="parsesSnapshotWithPrompt" classname="com.msims.buddymeja.ProtocolTest" time="0.001"/>
+  <testcase name="parsesTimeSync" classname="com.msims.buddymeja.ProtocolTest" time="0.0"/>
+  <testcase name="statusAckOmitsSecWhenNotBonded" classname="com.msims.buddymeja.ProtocolTest" time="0.0"/>
+  <testcase name="framerJoinsFragmentsAcrossWrites" classname="com.msims.buddymeja.ProtocolTest" time="0.001"/>
+  <testcase name="snapshotWithoutPromptHasNullPrompt" classname="com.msims.buddymeja.ProtocolTest" time="0.0"/>
+  <testcase name="framerDropsOversizedLine" classname="com.msims.buddymeja.ProtocolTest" time="0.009"/>
+  <testcase name="folderPushStepsRecognised" classname="com.msims.buddymeja.ProtocolTest" time="0.001"/>
+  <testcase name="parsesCommands" classname="com.msims.buddymeja.ProtocolTest" time="0.001"/>
+  <testcase name="framerHandlesCrLfAndBlankLines" classname="com.msims.buddymeja.ProtocolTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
