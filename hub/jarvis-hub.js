@@ -20,8 +20,9 @@ const { ClaudeSession, resolveClaude } = require('./lib/claude-session');
 const { RelayClient } = require('./lib/relay');
 const { listProjects, matchProject } = require('./lib/projects');
 const { describeTool, describeAsk, firstSentences, clip } = require('./lib/narrate');
+const { openApp, describeApps } = require('./lib/apps');
 
-const VERSION = '0.5.0';
+const VERSION = '0.5.1';
 const HOME = process.env.JARVIS_HOME || path.join(os.homedir(), '.jarvis-hub');
 const CONFIG = path.join(HOME, 'config.json');
 const STATE = path.join(HOME, 'state.json');
@@ -82,8 +83,10 @@ async function cmdPair(cfg) {
   cfg = cfg || readJson(CONFIG, null);
   if (!cfg) { console.error('Belum setup. Jalankan "setup" dahulu.'); process.exit(2); }
   const relay = new RelayClient({ url: cfg.relay, token: cfg.token });
-  const r = await relay.call('pair_code', { method: 'POST', body: {} });
-  const msg = `KOD PADANAN JARVIS: ${r.code}  (sah ${Math.round(r.expires_in / 60)} minit)`;
+  const ttl = Number(argVal('--ttl', '1800')) || 1800;
+  const r = await relay.call('pair_code', { method: 'POST', body: { ttl } });
+  const until = new Date(Date.now() + r.expires_in * 1000).toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' });
+  const msg = `KOD PADANAN JARVIS: ${r.code}  (sah ${Math.round(r.expires_in / 60)} minit, hingga ${until})`;
   console.log('\n  ' + msg + '\n');
   try { fs.writeFileSync(path.join(HOME, 'kod-padanan.txt'), msg + '\n'); } catch {}
   return r.code;
@@ -100,6 +103,7 @@ Zack bercakap kepada anda melalui telefon; setiap jawapan anda akan DIBACAKAN de
 - Soalan umum (ilmu, nasihat, kira-kira, berita): jawab terus; guna carian web jika perlu maklumat semasa.
 - Mesej yang bermula dengan [LAPORAN SISTEM] datang daripada Hub, bukan Zack: ringkaskan hasil kerja Claude Code untuk Zack (apa yang siap, apa yang perlu dia semak, atau masalah). Jangan baca kod.
 - Baris <status> di awal mesej Zack ialah keadaan semasa PC; gunakan sebagai konteks, jangan baca kepada Zack.
+- "Buka Epic / Unreal / Blender / Bambu Studio" (atau aplikasi lain di PC) -> buka_aplikasi. Untuk "buka projek X dalam Unreal" atau "buka Unreal untuk SimHarvester", isi projek supaya fail .uproject projek itu dibuka. Jangan isi projek jika Zack tidak menyebut projek.
 - Kelulusan ("lulus"/"tolak") dikendalikan terus oleh telefon; anda tidak perlu menguruskannya.
 - Jangan reka status atau hasil. Jika tidak pasti, semak dengan status_pc.
 Tarikh hari ini: ${new Date().toLocaleDateString('ms-MY', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}.`;
@@ -194,15 +198,21 @@ function runHub() {
     s.on('result', (ev) => {
       if (ev.session_id && ev.session_id !== state.brainSessionId) { state.brainSessionId = ev.session_id; saveState(); }
       if (ev.is_error) {
-        log('otak ralat: ' + clip(ev.result || ev.subtype, 300));
-        relay.send({ t: 'reply', text: 'Maaf, otak Jarvis tersangkut sebentar. Cuba sekali lagi.' });
+        const why = String(ev.result || ev.subtype || '');
+        log('otak ralat: ' + clip(why, 300));
+        const auth = /log ?in|login|auth|credential|api key|unauthori[sz]ed|401/i.test(why);
+        relay.send({ t: 'reply', text: auth
+          ? 'Claude Code di PC devpx belum log masuk. Sila log masuk dahulu (arahan: claude auth login).'
+          : 'Maaf, otak Jarvis tersangkut sebentar. Cuba sekali lagi.' });
+        // mula semula proses supaya kelayakan/keadaan baharu digunakan pada mesej seterusnya
+        if (brain === s) { brain = null; s.stop(); }
       }
       relay.send({ t: 'brain_idle' });
     });
     s.on('stderr', (l) => log('otak stderr: ' + clip(l, 300)));
     s.on('exit', (code, err) => {
       log(`otak tamat (kod ${code}${err ? ', ' + err : ''})`);
-      if (brain !== s || shuttingDown) return;
+      if (brain !== s || shuttingDown) return; // dihentikan dengan sengaja: dimulakan semula bila perlu
       brain = null;
       if (!s.gotInit && resumed && Date.now() - s.started < 20000) { state.brainSessionId = null; saveState(); }
       brainRestarts++;
@@ -419,6 +429,18 @@ function runHub() {
         parts.push(`Mod kelulusan terminal: ${state.autoBash ? 'auto' : 'tanya'}.`);
         return parts.join(' ');
       }
+      case 'buka_aplikasi': {
+        let project = null;
+        if (a.projek) {
+          const f = findProject(a.projek);
+          if (f.error) return f.error;
+          project = f.project;
+        }
+        const r = openApp({ app: String(a.aplikasi || ''), project, file: a.fail, force: !!a.paksa });
+        log('buka_aplikasi: ' + r);
+        relay.send({ t: 'activity', project: project ? project.name : 'PC', text: r, speak: false, kind: 'app' });
+        return r;
+      }
       case 'mod_kelulusan':
         state.autoBash = a.mod === 'auto'; saveState(); sendState();
         return `Mod kelulusan kini "${state.autoBash ? 'auto' : 'tanya'}".`;
@@ -519,5 +541,6 @@ function runHub() {
 const sub = process.argv[2];
 if (sub === 'setup') cmdSetup().catch((e) => { console.error('Setup gagal: ' + e.message + (e.data ? ' ' + JSON.stringify(e.data) : '')); process.exit(1); });
 else if (sub === 'pair') cmdPair().catch((e) => { console.error('Gagal dapatkan kod: ' + e.message); process.exit(1); });
+else if (sub === 'apps') console.log(describeApps());
 else if (sub === '--version' || sub === '-v') console.log(VERSION);
 else runHub();

@@ -53,6 +53,21 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
+    name: 'buka_aplikasi',
+    description: 'Buka aplikasi desktop pada PC devpx: Epic Games Launcher, Unreal Editor, Blender, Bambu Studio, atau aplikasi lain dalam Start Menu. Untuk Unreal, isi projek supaya fail .uproject projek itu dibuka dengan versi enjin yang betul. Boleh juga beri fail (relatif kepada folder projek) untuk dibuka, cth model .blend atau .3mf.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        aplikasi: { type: 'string', description: 'Nama aplikasi, cth "unreal", "epic games", "blender", "bambu studio"' },
+        projek: { type: 'string', description: 'Pilihan: nama projek (untuk Unreal: buka .uproject projek ini)' },
+        fail: { type: 'string', description: 'Pilihan: laluan fail relatif kepada folder projek untuk dibuka dengan aplikasi itu' },
+        paksa: { type: 'boolean', description: 'Buka walaupun aplikasi sudah berjalan' },
+      },
+      required: ['aplikasi'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'mod_kelulusan',
     description: 'Tukar mod kelulusan arahan terminal untuk semua projek: "tanya" (lalai, setiap arahan perlu "lulus" Zack) atau "auto" (arahan biasa diluluskan automatik; arahan berbahaya seperti padam, push, format masih ditanya). Hanya guna bila Zack minta secara jelas.',
     inputSchema: {

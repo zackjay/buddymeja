@@ -7,7 +7,8 @@ param(
   [string]$Reg = "",
   [string]$Root = "C:\ProjectX",
   [string]$Relay = "https://jarvis.msims.tech/r/api.php",
-  [string]$BrainModel = "sonnet"
+  [string]$BrainModel = "sonnet",
+  [int]$PairTtl = 1800
 )
 $ErrorActionPreference = "Stop"
 $dst = Join-Path $env:USERPROFILE "JarvisHub"
@@ -81,10 +82,10 @@ Write-Host "Mula automatik dipasang: $startup\JarvisHub.vbs"
 New-Item -ItemType Directory -Force $cfgDir | Out-Null
 if (-not (Test-Path (Join-Path $cfgDir "config.json"))) {
   if (-not $Reg) { throw "Kali pertama: perlu -Reg <kunci-pendaftaran>." }
-  & $node (Join-Path $dst "jarvis-hub.js") setup --relay $Relay --reg $Reg --root $Root --brain-model $BrainModel
+  & $node (Join-Path $dst "jarvis-hub.js") setup --relay $Relay --reg $Reg --root $Root --brain-model $BrainModel --ttl $PairTtl
 } else {
   Write-Host "Konfigurasi sedia ada dikekalkan ($cfgDir\config.json)."
-  & $node (Join-Path $dst "jarvis-hub.js") pair
+  & $node (Join-Path $dst "jarvis-hub.js") pair --ttl $PairTtl
 }
 
 # 6. Mulakan sekarang
@@ -116,4 +117,6 @@ try {
 } catch {
   Write-Host "Hub belum menjawab; semak $cfgDir\hub.log" -ForegroundColor Yellow
 }
+Write-Host "--- Aplikasi yang dijumpai ---"
+& $node (Join-Path $dst "jarvis-hub.js") apps
 Write-Host "Log: $cfgDir\hub.log"
