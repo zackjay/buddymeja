@@ -24,6 +24,7 @@ header('X-Content-Type-Options: nosniff');
 
 const MSG_TTL = 900;        // saat
 const CODE_TTL = 1800;
+const MAX_CODE_TTL = 14400;   // had 4 jam
 const MAX_BODY = 65536;
 const MAX_QUEUE = 500;
 const MAX_WAIT = 25;
@@ -65,7 +66,7 @@ $now = time();
 if (random_int(1, 50) === 1) {
     $db->prepare('DELETE FROM msgs WHERE ts < ?')->execute([$now - MSG_TTL]);
     $db->prepare('DELETE FROM codes WHERE exp < ?')->execute([$now]);
-    $db->prepare('DELETE FROM hits WHERE ts < ?')->execute([$now - CODE_TTL]);
+    $db->prepare('DELETE FROM hits WHERE ts < ?')->execute([$now - 1800]);
 }
 
 $a = $_GET['a'] ?? '';
@@ -139,11 +140,13 @@ switch ($a) {
         [$ch, $role, $token] = auth($db);
         if ($role !== 'hub') out(403, ['error' => 'role']);
         $db->prepare('DELETE FROM codes WHERE token = ?')->execute([$token]);
+        $b = body();
+        $ttl = max(60, min(MAX_CODE_TTL, (int)($b['ttl'] ?? CODE_TTL)));
         for ($i = 0; $i < 20; $i++) {
             $code = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
             $st = $db->prepare('INSERT OR IGNORE INTO codes (code, token, exp) VALUES (?, ?, ?)');
-            $st->execute([$code, $token, $now + CODE_TTL]);
-            if ($st->rowCount() === 1) out(200, ['code' => $code, 'expires_in' => CODE_TTL]);
+            $st->execute([$code, $token, $now + $ttl]);
+            if ($st->rowCount() === 1) out(200, ['code' => $code, 'expires_in' => $ttl]);
         }
         out(503, ['error' => 'busy']);
     }
@@ -152,7 +155,7 @@ switch ($a) {
         if ($method !== 'POST') out(405, ['error' => 'method']);
         $ip = (string)($_SERVER['REMOTE_ADDR'] ?? '?');
         $st = $db->prepare('SELECT COUNT(*) c FROM hits WHERE ip = ? AND ts > ?');
-        $st->execute([$ip, $now - CODE_TTL]);
+        $st->execute([$ip, $now - 1800]);
         if ((int)$st->fetch()['c'] >= 10) out(429, ['error' => 'too_many']);
         $db->prepare('INSERT INTO hits (ip, ts) VALUES (?, ?)')->execute([$ip, $now]);
         $b = body();
