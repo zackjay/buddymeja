@@ -23,7 +23,7 @@ header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 
 const MSG_TTL = 900;        // saat
-const CODE_TTL = 600;
+const CODE_TTL = 1800;
 const MAX_BODY = 65536;
 const MAX_QUEUE = 500;
 const MAX_WAIT = 25;
