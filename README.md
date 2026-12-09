@@ -95,3 +95,24 @@ menyala dan bergetar → tekan **LULUS** atau **TOLAK**.
 
 - Fasa 2: meter penggunaan Clawdmeter + butang Space / Shift+Tab (papan kekunci Bluetooth)
 - Fasa 3: animasi watak, pek watak daripada desktop, stand cetak P1S, modul dalam Claude OS
+
+## Mod PC — Jarvis sebagai "otak perantara" (v0.5)
+
+Jarvis boleh mengawal Claude Code pada PC devpx dari mana-mana sahaja:
+
+```
+Telefon (Jarvis) ⇄ relay https://jarvis.msims.tech/r/api.php ⇄ Jarvis Hub (devpx) ⇄ Claude Code (sesi per projek)
+```
+
+1. Pasang hub di PC — lihat [`hub/README.md`](hub/README.md). Pemasang memaparkan **kod padanan 6 digit**.
+2. Di telefon: ⚙ → **PC devpx (Jarvis Hub)** → masukkan kod → Padankan.
+3. Bercakap seperti biasa:
+   * "Hai Jarvis, senaraikan projek"
+   * "Buka projek SimHarvester" · "Perbaiki grafik di menu utama"
+   * "Claude tengah buat apa?" · "Suruh Claude berhenti" · "Tutup projek" · "Buka projek SimAPMM"
+   * Soalan umum juga dijawab oleh otak di PC.
+4. Bila Claude minta kebenaran (arahan terminal, fail di luar projek, padam, `git push`), Jarvis bertanya —
+   jawab **"lulus"** atau **"tolak"** (atau butang pada kad PC / notifikasi).
+
+Kad ungu "PC devpx" menunjukkan projek aktif dan aktiviti terkini. Ketik kad untuk log penuh atau
+"Henti kerja Claude". Jika PC luar talian, Jarvis guna kunci API Claude di telefon (jika ada).
