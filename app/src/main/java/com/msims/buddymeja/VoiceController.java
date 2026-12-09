@@ -24,6 +24,7 @@ import org.vosk.android.SpeechService;
 import org.vosk.android.StorageService;
 
 import java.io.IOException;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -37,7 +38,7 @@ import java.util.concurrent.Executors;
  *
  * Mendengar hanya semasa paparan Jarvis terbuka (resume → pause).
  */
-public final class VoiceController {
+public final class VoiceController implements PcLink.Listener {
 
     public enum State { OFF, LOADING, READY, WAKE, LISTEN, THINK, SPEAK }
 
@@ -90,6 +91,13 @@ public final class VoiceController {
     private final List<JSONObject> history = new ArrayList<>();
     private long lastTurnAt;
 
+    // Mod PC (Jarvis Hub)
+    private final ArrayDeque<String> speechQueue = new ArrayDeque<>();
+    private boolean heardPartial;
+    private final Runnable pcTimeout = () -> {
+        if (state == State.THINK) say("PC masih berfikir. Saya beritahu bila ada jawapan.", false);
+    };
+
     public VoiceController(Activity act, Ui ui) {
         this.act = act;
         this.ui = ui;
@@ -119,6 +127,7 @@ public final class VoiceController {
 
     public void resume() {
         resumed = true;
+        PcLink.get(act).addListener(this);
         initTts();
         if (!hasMic()) {
             setState(State.OFF);
@@ -129,6 +138,8 @@ public final class VoiceController {
 
     public void pause() {
         resumed = false;
+        PcLink.get(act).removeListener(this);
+        speechQueue.clear();
         main.removeCallbacksAndMessages(null);
         stopWake();
         if (stt != null) stt.cancel();
@@ -338,6 +349,7 @@ public final class VoiceController {
     // ------------------------------------------------------------------ mendengar
 
     private void listenSoon(long delayMs) {
+        heardPartial = false;
         setState(State.LISTEN);
         main.postDelayed(this::startListening, delayMs);
     }
@@ -415,7 +427,10 @@ public final class VoiceController {
         @Override
         public void onPartialResults(Bundle partialResults) {
             String t = first(partialResults);
-            if (!t.isEmpty() && state == State.LISTEN) ui.onHeard(t, true);
+            if (!t.isEmpty() && state == State.LISTEN) {
+                heardPartial = true;
+                ui.onHeard(t, true);
+            }
         }
 
         @Override
@@ -482,13 +497,16 @@ public final class VoiceController {
         ui.onHeard(text, false);
         busyRetries = 0;
         Protocol.Prompt p = BuddyState.prompt;
-        switch (VoiceIntents.classify(text, p != null)) {
+        boolean pcAsk = PcLink.pendingQid != null;
+        switch (VoiceIntents.classify(text, p != null || pcAsk)) {
             case APPROVE:
-                ui.onVoiceDecision(true);
-                say("Baik, diluluskan.", false);
+                if (pcAsk) PcLink.get(act).decide(null, true);
+                else ui.onVoiceDecision(true);
+                say("Baik, diluluskan.", !speechQueue.isEmpty());
                 return;
             case DENY:
-                ui.onVoiceDecision(false);
+                if (pcAsk) PcLink.get(act).decide(null, false);
+                else ui.onVoiceDecision(false);
                 say("Baik, ditolak.", false);
                 return;
             case STOP:
@@ -498,6 +516,10 @@ public final class VoiceController {
                 say("Sama-sama! Panggil saya bila perlu.", false);
                 return;
             case STATUS:
+                if (pcMode()) {
+                    sendToPc(text);
+                    return;
+                }
                 say(VoiceIntents.statusSentence(BuddyState.snapshot, BuddyState.prompt,
                         BuddyState.connected && !BuddyState.isStale()), true);
                 return;
@@ -506,7 +528,82 @@ public final class VoiceController {
                     say("Ya?", true); // hanya "Hai Jarvis"
                     return;
                 }
+                if (pcMode()) sendToPc(text);
+                else askClaude(text);
+        }
+    }
+
+    // ------------------------------------------------------------------ mod PC
+
+    private boolean pcMode() {
+        return Prefs.pcMode(act) && PcLink.paired(act);
+    }
+
+    private void sendToPc(String text) {
+        if (!PcLink.hubOnline && PcLink.reachable) {
+            if (!Prefs.apiKey(act).isEmpty()) {
+                ui.onVoiceNotice("PC devpx luar talian — jawapan terus daripada Claude.");
                 askClaude(text);
+            } else {
+                say("PC devpx tidak dalam talian sekarang. Pastikan PC hidup dan Jarvis Hub berjalan.", false);
+            }
+            return;
+        }
+        PcLink.get(act).say(text);
+        setState(State.THINK);
+        main.removeCallbacks(pcTimeout);
+        main.postDelayed(pcTimeout, 60_000);
+    }
+
+    /** Acara daripada Jarvis Hub. */
+    @Override
+    public void onPcEvent(JSONObject m) {
+        if (!resumed) return;
+        String t = m.optString("t", "");
+        switch (t) {
+            case "reply":
+                speakFromPc(m.optString("text", ""), true);
+                break;
+            case "ask":
+                if (Prefs.announcePrompts(act)) speakFromPc(m.optString("text", ""), true);
+                break;
+            case "activity":
+                if (m.optBoolean("speak", false) && Prefs.pcNarrate(act) && !busy()) speakFromPc(m.optString("text", ""), false);
+                break;
+            case "brain_idle":
+                if (state == State.THINK) {
+                    main.removeCallbacks(pcTimeout);
+                    endConversation();
+                }
+                break;
+            default:
+                break;
+        }
+    }
+
+    private void speakFromPc(String text, boolean followUp) {
+        if (text == null || text.trim().isEmpty()) return;
+        switch (state) {
+            case SPEAK:
+                speechQueue.addLast(text);
+                if (followUp) followAfterSpeak = true;
+                break;
+            case LISTEN:
+                if (heardPartial) {
+                    speechQueue.addLast(text); // Zack sedang bercakap — sebut selepas ini
+                } else {
+                    if (stt != null) stt.cancel();
+                    say(text, followUp);
+                }
+                break;
+            case THINK:
+                main.removeCallbacks(pcTimeout);
+                say(text, followUp);
+                break;
+            default:
+                stopWake();
+                followUps = 0;
+                say(text, followUp);
         }
     }
 
@@ -617,6 +714,10 @@ public final class VoiceController {
 
     private void afterSpeak() {
         if (state != State.SPEAK) return;
+        if (!speechQueue.isEmpty() && resumed) {
+            say(speechQueue.pollFirst(), followAfterSpeak);
+            return;
+        }
         if (followAfterSpeak && followUps < MAX_FOLLOW_UPS && resumed && hasMic()) {
             followUps++;
             listenSoon(300);

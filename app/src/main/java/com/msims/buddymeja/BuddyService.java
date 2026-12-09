@@ -109,6 +109,7 @@ public class BuddyService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        PcLink.get(this).start();
         btManager = (BluetoothManager) getSystemService(Context.BLUETOOTH_SERVICE);
         adapter = btManager == null ? null : btManager.getAdapter();
         BuddyState.approved = Prefs.approved(this);

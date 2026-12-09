@@ -51,6 +51,10 @@
             </intent-filter>
         </activity>
 
+        <receiver
+            android:name=".PcActionReceiver"
+            android:exported="false" />
+
         <service
             android:name=".BuddyService"
             android:exported="false"

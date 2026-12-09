@@ -71,6 +71,11 @@ public class MainActivity extends Activity implements BuddyState.Listener, Voice
     private LinearLayout promptCard;
     private TextView promptTool, promptHint;
     private LinearLayout convoCard;
+    private LinearLayout pcCard;
+    private TextView pcTitle;
+    private TextView pcLog;
+    private TextView pcAsk;
+    private LinearLayout pcButtons;
     private TextView heardText, replyText;
 
     private VoiceController voice;
@@ -89,6 +94,7 @@ public class MainActivity extends Activity implements BuddyState.Listener, Voice
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         voice = new VoiceController(this, this);
+        PcLink.get(this).start();
         buildUi();
         applyDeskMode();
         ensurePermissionsAndStart();
@@ -450,6 +456,34 @@ public class MainActivity extends Activity implements BuddyState.Listener, Voice
         convoCard.addView(replyText);
         convoCard.setVisibility(View.GONE);
 
+        // Kad PC devpx (Jarvis Hub)
+        pcCard = card();
+        GradientDrawable pb = rounded(0xFF1A1530, 18);
+        pb.setStroke(dp(1), 0xFFA855F7);
+        pcCard.setBackground(pb);
+        pcTitle = text(14, C_TEXT, true);
+        pcLog = text(13, C_MUTED, false);
+        pcLog.setPadding(0, dp(6), 0, 0);
+        pcLog.setMaxLines(6);
+        pcLog.setEllipsize(TextUtils.TruncateAt.START);
+        pcAsk = text(15, C_AMBER, true);
+        pcAsk.setPadding(0, dp(8), 0, 0);
+        pcButtons = new LinearLayout(this);
+        pcButtons.setOrientation(LinearLayout.HORIZONTAL);
+        pcButtons.setPadding(0, dp(8), 0, 0);
+        TextView pcNo = bigButton("TOLAK", C_RED);
+        TextView pcYes = bigButton("LULUS", C_GREEN);
+        pcNo.setOnClickListener(v -> PcLink.get(this).decide(null, false));
+        pcYes.setOnClickListener(v -> PcLink.get(this).decide(null, true));
+        pcButtons.addView(pcNo, lp(0, dp(64), 1));
+        pcButtons.addView(pcYes, lp(0, dp(64), 1));
+        pcCard.addView(pcTitle);
+        pcCard.addView(pcAsk);
+        pcCard.addView(pcButtons);
+        pcCard.addView(pcLog);
+        pcCard.setOnClickListener(v -> showPcLog());
+        pcCard.setVisibility(View.GONE);
+
         footer = text(12, C_MUTED, false);
         footer.setGravity(Gravity.CENTER);
         footer.setPadding(0, dp(6), 0, 0);
@@ -473,6 +507,7 @@ public class MainActivity extends Activity implements BuddyState.Listener, Voice
             rightInner.setOrientation(LinearLayout.VERTICAL);
             rightInner.addView(promptCard, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0));
             rightInner.addView(convoCard, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0));
+            rightInner.addView(pcCard, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0));
             rightInner.addView(info, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0));
             sc.addView(rightInner);
             right.addView(sc, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
@@ -485,6 +520,7 @@ public class MainActivity extends Activity implements BuddyState.Listener, Voice
             content.addView(stats);
             content.addView(promptCard, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0));
             content.addView(convoCard, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0));
+            content.addView(pcCard, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0));
             content.addView(info, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0));
             content.addView(footer);
         }
@@ -594,6 +630,7 @@ public class MainActivity extends Activity implements BuddyState.Listener, Voice
 
         boolean showConvo = voice.busy() || System.currentTimeMillis() - convoAt < 30_000;
         convoCard.setVisibility(showConvo && convoAt > 0 ? View.VISIBLE : View.GONE);
+        refreshPc();
 
         String owner = BuddyState.owner;
         footer.setText(voiceHint() + "\nLulus " + BuddyState.approved + "  ·  Tolak " + BuddyState.denied
@@ -686,6 +723,122 @@ public class MainActivity extends Activity implements BuddyState.Listener, Voice
 
     // ------------------------------------------------------------------ tetapan
 
+    // ------------------------------------------------------------------ PC devpx
+
+    private void refreshPc() {
+        if (!PcLink.paired(this)) {
+            pcCard.setVisibility(View.GONE);
+            return;
+        }
+        pcCard.setVisibility(View.VISIBLE);
+        String link = !PcLink.reachable ? "menyambung…" : PcLink.hubOnline ? "dalam talian" : "PC luar talian";
+        String proj = PcLink.active.isEmpty() ? "tiada projek dibuka" : PcLink.active + (PcLink.busy ? " · sedang bekerja" : " · menunggu");
+        pcTitle.setText("🖥  PC devpx — " + link + "\n" + proj);
+        boolean ask = PcLink.pendingQid != null;
+        pcAsk.setVisibility(ask ? View.VISIBLE : View.GONE);
+        pcButtons.setVisibility(ask ? View.VISIBLE : View.GONE);
+        if (ask) pcAsk.setText(PcLink.pendingText);
+        String log = PcLink.logText();
+        String[] lines = log.isEmpty() ? new String[0] : log.split("\n");
+        StringBuilder sb = new StringBuilder();
+        for (int i = Math.max(0, lines.length - 5); i < lines.length; i++) sb.append(lines[i]).append('\n');
+        pcLog.setText(sb.length() == 0 ? "Cuba: \"Hai Jarvis, buka projek SimHarvester\"" : sb.toString().trim());
+    }
+
+    private void showPcLog() {
+        String log = PcLink.logText();
+        new AlertDialog.Builder(this)
+                .setTitle("Aktiviti PC devpx")
+                .setMessage(log.isEmpty() ? "Belum ada aktiviti." : log)
+                .setPositiveButton("Tutup", null)
+                .setNeutralButton("Henti kerja Claude", (d, w) -> PcLink.get(this).stopTask())
+                .show();
+    }
+
+    private void pcMenu() {
+        if (!PcLink.paired(this)) {
+            pairPc();
+            return;
+        }
+        boolean mode = Prefs.pcMode(this);
+        boolean nar = Prefs.pcNarrate(this);
+        String[] items = {
+                "Perbualan melalui PC (otak Jarvis Hub): " + (mode ? "HIDUP" : "MATI"),
+                "Bacakan aktiviti Claude di PC: " + (nar ? "HIDUP" : "MATI"),
+                "Lihat aktiviti PC",
+                "Kosongkan ingatan perbualan Jarvis (di PC)",
+                "Padankan semula (kod baharu)",
+                "Putuskan padanan PC",
+        };
+        new AlertDialog.Builder(this)
+                .setTitle("PC devpx (Jarvis Hub)")
+                .setItems(items, (d, which) -> {
+                    switch (which) {
+                        case 0: Prefs.setPcMode(this, !mode); break;
+                        case 1: Prefs.setPcNarrate(this, !nar); break;
+                        case 2: showPcLog(); break;
+                        case 3: PcLink.get(this).resetBrain(); break;
+                        case 4: pairPc(); break;
+                        default:
+                            Prefs.setPcToken(this, "");
+                            PcLink.get(this).stop();
+                            Toast.makeText(this, "Padanan PC diputuskan", Toast.LENGTH_SHORT).show();
+                    }
+                    refresh();
+                })
+                .setNegativeButton("Tutup", null)
+                .show();
+    }
+
+    private void pairPc() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        EditText code = new EditText(this);
+        code.setInputType(InputType.TYPE_CLASS_NUMBER);
+        code.setHint("Kod 6 digit dari PC");
+        code.setSingleLine(true);
+        EditText relay = new EditText(this);
+        relay.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        relay.setSingleLine(true);
+        relay.setText(Prefs.pcRelay(this));
+        relay.setTextSize(12);
+        box.addView(code);
+        box.addView(relay);
+        new AlertDialog.Builder(this)
+                .setTitle("Padankan dengan PC devpx")
+                .setMessage("Masukkan kod padanan yang dipaparkan oleh Jarvis Hub di PC (sah 30 minit).")
+                .setView(box)
+                .setPositiveButton("Padankan", (d, w) -> {
+                    String c = code.getText().toString().replaceAll("\\D", "");
+                    String r = relay.getText().toString().trim();
+                    if (c.length() != 6) {
+                        Toast.makeText(this, "Kod mesti 6 digit", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    new Thread(() -> {
+                        String msg;
+                        try {
+                            String token = PcLink.pair(r, c);
+                            Prefs.setPcRelay(this, r);
+                            Prefs.setPcToken(this, token);
+                            PcLink.get(this).stop();
+                            PcLink.get(this).start();
+                            msg = "Dipadankan dengan PC devpx! Cuba: \"Hai Jarvis, senaraikan projek\"";
+                        } catch (Exception e) {
+                            msg = "Padanan gagal: " + e.getMessage();
+                        }
+                        final String m = msg;
+                        runOnUiThread(() -> {
+                            Toast.makeText(this, m, Toast.LENGTH_LONG).show();
+                            refresh();
+                        });
+                    }, "jarvis-pair").start();
+                })
+                .setNegativeButton("Batal", null)
+                .show();
+    }
+
     private void showSettings() {
         List<String> labels = new ArrayList<>();
         List<Runnable> actions = new ArrayList<>();
@@ -734,6 +887,10 @@ public class MainActivity extends Activity implements BuddyState.Listener, Voice
         boolean ann = Prefs.announcePrompts(this);
         labels.add(VoiceIntents.NAME + " sebut permintaan kebenaran: " + (ann ? "HIDUP" : "MATI"));
         actions.add(() -> Prefs.setAnnouncePrompts(this, !ann));
+
+        String pcState = !PcLink.paired(this) ? "belum dipadankan" : PcLink.hubOnline ? "dalam talian" : "dipadankan";
+        labels.add("PC devpx (Jarvis Hub): " + pcState + "…");
+        actions.add(this::pcMenu);
 
         String key = Prefs.apiKey(this);
         labels.add("Kunci API Claude: " + (key.isEmpty() ? "belum ditetapkan" : "…" + key.substring(Math.max(0, key.length() - 4))));

@@ -103,4 +103,41 @@ public final class Prefs {
     public static void setCounts(Context c, int appr, int deny) {
         sp(c).edit().putInt("appr", appr).putInt("deny", deny).apply();
     }
+
+    // ------------------------------------------------------------------ Mod PC (Jarvis Hub)
+
+    public static String pcRelay(Context c) {
+        String v = sp(c).getString("pcRelay", "");
+        return v.isEmpty() ? PcLink.DEFAULT_RELAY : v;
+    }
+
+    public static void setPcRelay(Context c, String v) {
+        sp(c).edit().putString("pcRelay", v == null ? "" : v.trim()).apply();
+    }
+
+    public static String pcToken(Context c) {
+        return sp(c).getString("pcToken", "");
+    }
+
+    public static void setPcToken(Context c, String v) {
+        sp(c).edit().putString("pcToken", v == null ? "" : v.trim()).apply();
+    }
+
+    /** Hantar perbualan ke PC (otak Jarvis Hub) dan bukan terus ke API Claude. */
+    public static boolean pcMode(Context c) {
+        return sp(c).getBoolean("pcMode", true);
+    }
+
+    public static void setPcMode(Context c, boolean v) {
+        sp(c).edit().putBoolean("pcMode", v).apply();
+    }
+
+    /** Jarvis membacakan aktiviti penting Claude di PC. */
+    public static boolean pcNarrate(Context c) {
+        return sp(c).getBoolean("pcNarrate", true);
+    }
+
+    public static void setPcNarrate(Context c, boolean v) {
+        sp(c).edit().putBoolean("pcNarrate", v).apply();
+    }
 }
