@@ -42,9 +42,9 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 
-/** Paparan meja: watak, status sesi Claude, dan butang Lulus/Tolak. */
+/** Paparan meja Jarvis: watak, status sesi Claude, butang Lulus/Tolak, dan perbualan suara. */
 @SuppressLint("MissingPermission")
-public class MainActivity extends Activity implements BuddyState.Listener {
+public class MainActivity extends Activity implements BuddyState.Listener, VoiceController.Ui {
 
     private static final int C_BG = 0xFF0B0F14;
     private static final int C_CARD = 0xFF151B23;
@@ -70,6 +70,13 @@ public class MainActivity extends Activity implements BuddyState.Listener {
     private TextView msgText, entriesText, turnText;
     private LinearLayout promptCard;
     private TextView promptTool, promptHint;
+    private LinearLayout convoCard;
+    private TextView heardText, replyText;
+
+    private VoiceController voice;
+    private VoiceController.State vstate = VoiceController.State.OFF;
+    private long convoAt;
+    private String voiceNotice = "";
 
     private long lastInteraction = System.currentTimeMillis();
     private long lastShift;
@@ -81,6 +88,7 @@ public class MainActivity extends Activity implements BuddyState.Listener {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        voice = new VoiceController(this, this);
         buildUi();
         applyDeskMode();
         ensurePermissionsAndStart();
@@ -95,17 +103,64 @@ public class MainActivity extends Activity implements BuddyState.Listener {
         refresh();
         ui.removeCallbacks(tick);
         ui.post(tick);
+        voice.resume();
     }
 
     @Override
     protected void onPause() {
+        voice.pause();
         BuddyState.removeListener(this);
         ui.removeCallbacks(tick);
         super.onPause();
     }
 
     @Override
+    protected void onDestroy() {
+        voice.destroy();
+        super.onDestroy();
+    }
+
+    @Override
     public void onBuddyStateChanged() {
+        refresh();
+    }
+
+    // ------------------------------------------------------------------ suara (VoiceController.Ui)
+
+    @Override
+    public void onVoiceState(VoiceController.State s) {
+        vstate = s;
+        if (voice.busy()) {
+            lastInteraction = System.currentTimeMillis();
+            convoAt = lastInteraction;
+            if (dimmed) undim();
+        }
+        refresh();
+    }
+
+    @Override
+    public void onHeard(String text, boolean partial) {
+        heardText.setText("Anda: " + text + (partial ? "…" : ""));
+        convoAt = System.currentTimeMillis();
+        refresh();
+    }
+
+    @Override
+    public void onReply(String text) {
+        replyText.setText(VoiceIntents.NAME + ": " + text);
+        convoAt = System.currentTimeMillis();
+        refresh();
+    }
+
+    @Override
+    public void onVoiceDecision(boolean approve) {
+        decide(approve);
+    }
+
+    @Override
+    public void onVoiceNotice(String text) {
+        voiceNotice = text;
+        Toast.makeText(this, text, Toast.LENGTH_LONG).show();
         refresh();
     }
 
@@ -145,7 +200,8 @@ public class MainActivity extends Activity implements BuddyState.Listener {
     private String[] neededPermissions() {
         List<String> p = new ArrayList<>(Arrays.asList(
                 android.Manifest.permission.BLUETOOTH_CONNECT,
-                android.Manifest.permission.BLUETOOTH_ADVERTISE));
+                android.Manifest.permission.BLUETOOTH_ADVERTISE,
+                android.Manifest.permission.RECORD_AUDIO));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             p.add(android.Manifest.permission.POST_NOTIFICATIONS);
         }
@@ -304,6 +360,11 @@ public class MainActivity extends Activity implements BuddyState.Listener {
         statusText.setMaxLines(2);
         statusText.setEllipsize(TextUtils.TruncateAt.END);
         header.addView(statusText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        TextView mic = text(24, C_MUTED, false);
+        mic.setText("🎤");
+        mic.setPadding(dp(12), dp(4), dp(4), dp(4));
+        mic.setOnClickListener(v -> voice.talkNow());
+        header.addView(mic);
         TextView gear = text(24, C_MUTED, false);
         gear.setText("⚙");
         gear.setPadding(dp(12), dp(4), dp(4), dp(4));
@@ -316,6 +377,7 @@ public class MainActivity extends Activity implements BuddyState.Listener {
 
         // Watak
         face = new FaceView(this);
+        face.setOnClickListener(v -> voice.talkNow());
 
         // Kiraan
         LinearLayout stats = new LinearLayout(this);
@@ -373,6 +435,21 @@ public class MainActivity extends Activity implements BuddyState.Listener {
         promptCard.addView(buttons);
         promptCard.setVisibility(View.GONE);
 
+        convoCard = card();
+        GradientDrawable cb = rounded(0xFF161A2E, 18);
+        cb.setStroke(dp(1), 0xFF3B82F6);
+        convoCard.setBackground(cb);
+        heardText = text(14, C_MUTED, false);
+        heardText.setMaxLines(2);
+        heardText.setEllipsize(TextUtils.TruncateAt.END);
+        replyText = text(17, C_TEXT, false);
+        replyText.setPadding(0, dp(6), 0, 0);
+        replyText.setMaxLines(6);
+        replyText.setEllipsize(TextUtils.TruncateAt.END);
+        convoCard.addView(heardText);
+        convoCard.addView(replyText);
+        convoCard.setVisibility(View.GONE);
+
         footer = text(12, C_MUTED, false);
         footer.setGravity(Gravity.CENTER);
         footer.setPadding(0, dp(6), 0, 0);
@@ -395,6 +472,7 @@ public class MainActivity extends Activity implements BuddyState.Listener {
             LinearLayout rightInner = new LinearLayout(this);
             rightInner.setOrientation(LinearLayout.VERTICAL);
             rightInner.addView(promptCard, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0));
+            rightInner.addView(convoCard, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0));
             rightInner.addView(info, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0));
             sc.addView(rightInner);
             right.addView(sc, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
@@ -406,6 +484,7 @@ public class MainActivity extends Activity implements BuddyState.Listener {
             content.addView(face, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
             content.addView(stats);
             content.addView(promptCard, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0));
+            content.addView(convoCard, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0));
             content.addView(info, lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0));
             content.addView(footer);
         }
@@ -459,7 +538,10 @@ public class MainActivity extends Activity implements BuddyState.Listener {
         Protocol.Prompt p = BuddyState.prompt;
 
         FaceView.Mood mood;
-        if (p != null && p.id.startsWith("demo-")) mood = FaceView.Mood.ATTENTION;
+        if (vstate == VoiceController.State.LISTEN) mood = FaceView.Mood.LISTEN;
+        else if (vstate == VoiceController.State.THINK) mood = FaceView.Mood.THINK;
+        else if (vstate == VoiceController.State.SPEAK) mood = FaceView.Mood.TALK;
+        else if (p != null && p.id.startsWith("demo-")) mood = FaceView.Mood.ATTENTION;
         else if (System.currentTimeMillis() < BuddyState.happyUntil) mood = FaceView.Mood.HAPPY;
         else if (!BuddyState.connected || stale) mood = FaceView.Mood.OFFLINE;
         else if (p != null) mood = FaceView.Mood.ATTENTION;
@@ -503,15 +585,40 @@ public class MainActivity extends Activity implements BuddyState.Listener {
                 shownPromptId = p.id;
                 lastInteraction = System.currentTimeMillis();
                 undim();
+                voice.announce(p);
             }
         } else {
             promptCard.setVisibility(View.GONE);
             shownPromptId = "";
         }
 
+        boolean showConvo = voice.busy() || System.currentTimeMillis() - convoAt < 30_000;
+        convoCard.setVisibility(showConvo && convoAt > 0 ? View.VISIBLE : View.GONE);
+
         String owner = BuddyState.owner;
-        footer.setText("Lulus " + BuddyState.approved + "  ·  Tolak " + BuddyState.denied
+        footer.setText(voiceHint() + "\nLulus " + BuddyState.approved + "  ·  Tolak " + BuddyState.denied
                 + (owner.isEmpty() ? "" : "  ·  " + owner));
+    }
+
+    private String voiceHint() {
+        String n = VoiceIntents.NAME;
+        switch (vstate) {
+            case WAKE:
+                return "🎙 Sebut \"Hai " + n + "\" atau ketik robot";
+            case LOADING:
+                return "Menyediakan pendengaran \"Hai " + n + "\"…";
+            case LISTEN:
+                return "🎙 Saya mendengar…";
+            case THINK:
+                return "Sedang berfikir…";
+            case SPEAK:
+                return "🔊 " + n + " bercakap (ketik robot untuk menyampuk)";
+            case READY:
+                return "Ketik robot atau 🎤 untuk bercakap dengan " + n;
+            default:
+                return checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                        ? "Suara tidak aktif" : "Benarkan mikrofon untuk bercakap dengan " + n;
+        }
     }
 
     private void decide(boolean approve) {
@@ -616,6 +723,38 @@ public class MainActivity extends Activity implements BuddyState.Listener {
             applyDeskMode();
         });
 
+        boolean wake = Prefs.wakeWord(this);
+        labels.add("Kata panggilan \"Hai " + VoiceIntents.NAME + "\": " + (wake ? "HIDUP" : "MATI"));
+        actions.add(() -> {
+            Prefs.setWakeWord(this, !wake);
+            voice.settingsChanged();
+            refresh();
+        });
+
+        boolean ann = Prefs.announcePrompts(this);
+        labels.add(VoiceIntents.NAME + " sebut permintaan kebenaran: " + (ann ? "HIDUP" : "MATI"));
+        actions.add(() -> Prefs.setAnnouncePrompts(this, !ann));
+
+        String key = Prefs.apiKey(this);
+        labels.add("Kunci API Claude: " + (key.isEmpty() ? "belum ditetapkan" : "…" + key.substring(Math.max(0, key.length() - 4))));
+        actions.add(this::editApiKey);
+
+        boolean fast = ClaudeClient.MODEL_FAST.equals(Prefs.model(this));
+        labels.add("Model perbualan: " + (fast ? "Haiku (pantas)" : "Sonnet (lebih pintar)"));
+        actions.add(() -> Prefs.setModel(this, fast ? ClaudeClient.MODEL_SMART : ClaudeClient.MODEL_FAST));
+
+        labels.add("Uji suara " + VoiceIntents.NAME);
+        actions.add(() -> voice.testVoice());
+
+        labels.add("Tetapan suara telefon (enjin & bahasa)");
+        actions.add(() -> {
+            try {
+                startActivity(new Intent("com.android.settings.TTS_SETTINGS"));
+            } catch (RuntimeException e) {
+                Toast.makeText(this, "Buka Tetapan → Pengurusan am → Teks ke pertuturan", Toast.LENGTH_LONG).show();
+            }
+        });
+
         labels.add("Bateri tanpa had (elak servis dimatikan)");
         actions.add(this::requestBatteryExemption);
 
@@ -626,7 +765,7 @@ public class MainActivity extends Activity implements BuddyState.Listener {
         actions.add(this::showLog);
 
         new AlertDialog.Builder(this)
-                .setTitle("Tetapan Buddy Meja")
+                .setTitle("Tetapan " + VoiceIntents.NAME)
                 .setItems(labels.toArray(new String[0]), (d, which) -> actions.get(which).run())
                 .setNegativeButton("Tutup", null)
                 .show();
@@ -642,7 +781,7 @@ public class MainActivity extends Activity implements BuddyState.Listener {
         EditText input = new EditText(this);
         input.setInputType(InputType.TYPE_CLASS_TEXT);
         input.setSingleLine(true);
-        input.setText(current != null && current.startsWith("Claude") ? current : "Claude-S25U");
+        input.setText(current != null && current.startsWith("Claude") ? current : "Claude-Jarvis");
         input.setSelectAllOnFocus(true);
         FrameLayout wrap = new FrameLayout(this);
         wrap.setPadding(dp(20), dp(8), dp(20), 0);
@@ -678,6 +817,37 @@ public class MainActivity extends Activity implements BuddyState.Listener {
                         Toast.makeText(this, "Gagal. Tukar sendiri: Tetapan → Perihal telefon → Edit nama.",
                                 Toast.LENGTH_LONG).show();
                     }
+                })
+                .setNegativeButton("Batal", null)
+                .show();
+    }
+
+    private void editApiKey() {
+        EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        input.setSingleLine(true);
+        input.setHint("sk-ant-…");
+        FrameLayout wrap = new FrameLayout(this);
+        wrap.setPadding(dp(20), dp(8), dp(20), 0);
+        wrap.addView(input);
+        new AlertDialog.Builder(this)
+                .setTitle("Kunci API Claude")
+                .setMessage("Cipta kunci di console.anthropic.com (bil API berasingan daripada langganan Claude). "
+                        + "Kunci disimpan dalam telefon ini sahaja dan hanya dihantar ke api.anthropic.com.")
+                .setView(wrap)
+                .setPositiveButton("Simpan", (d, w) -> {
+                    String k = input.getText().toString().trim();
+                    if (!k.startsWith("sk-ant-")) {
+                        Toast.makeText(this, "Kunci sepatutnya bermula dengan sk-ant-", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    Prefs.setApiKey(this, k);
+                    Toast.makeText(this, "Kunci disimpan. Cuba: \"Hai " + VoiceIntents.NAME + ", apa khabar?\"",
+                            Toast.LENGTH_LONG).show();
+                })
+                .setNeutralButton("Padam kunci", (d, w) -> {
+                    Prefs.setApiKey(this, "");
+                    Toast.makeText(this, "Kunci dipadam", Toast.LENGTH_SHORT).show();
                 })
                 .setNegativeButton("Batal", null)
                 .show();

@@ -55,6 +55,43 @@ public final class Prefs {
         sp(c).edit().putString("owner", v == null ? "" : v).apply();
     }
 
+    // ------------------------------------------------------------ suara
+
+    /** "Hai Jarvis" sentiasa didengar semasa paparan terbuka. Lalai: hidup. */
+    public static boolean wakeWord(Context c) {
+        return sp(c).getBoolean("wake", true);
+    }
+
+    public static void setWakeWord(Context c, boolean v) {
+        sp(c).edit().putBoolean("wake", v).apply();
+    }
+
+    /** Jarvis menyebut permintaan kebenaran dan terus mendengar "lulus"/"tolak". Lalai: hidup. */
+    public static boolean announcePrompts(Context c) {
+        return sp(c).getBoolean("announce", true);
+    }
+
+    public static void setAnnouncePrompts(Context c, boolean v) {
+        sp(c).edit().putBoolean("announce", v).apply();
+    }
+
+    /** Kunci Claude API (disimpan dalam storan peribadi app sahaja). */
+    public static String apiKey(Context c) {
+        return sp(c).getString("apiKey", "");
+    }
+
+    public static void setApiKey(Context c, String v) {
+        sp(c).edit().putString("apiKey", v == null ? "" : v.trim()).apply();
+    }
+
+    public static String model(Context c) {
+        return sp(c).getString("model", ClaudeClient.MODEL_FAST);
+    }
+
+    public static void setModel(Context c, String v) {
+        sp(c).edit().putString("model", v).apply();
+    }
+
     public static int approved(Context c) {
         return sp(c).getInt("appr", 0);
     }

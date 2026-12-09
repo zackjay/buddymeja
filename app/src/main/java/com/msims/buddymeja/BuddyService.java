@@ -358,7 +358,7 @@ public class BuddyService extends Service {
             if (errorCode == ADVERTISE_FAILED_ALREADY_STARTED) {
                 BuddyState.advertising = true;
             } else if (errorCode == ADVERTISE_FAILED_DATA_TOO_LARGE) {
-                BuddyState.error = "Nama Bluetooth terlalu panjang untuk iklan BLE. Gunakan nama pendek, cth. Claude-S25U.";
+                BuddyState.error = "Nama Bluetooth terlalu panjang untuk iklan BLE. Gunakan nama pendek, cth. Claude-Jarvis.";
             } else {
                 BuddyState.error = "Iklan BLE gagal (kod " + errorCode + ").";
             }
@@ -636,7 +636,7 @@ public class BuddyService extends Service {
         Protocol.Status st = new Protocol.Status();
         String bn = Prefs.buddyName(this);
         String an = adapter == null ? null : adapter.getName();
-        st.name = !bn.isEmpty() ? bn : (an == null ? "Buddy" : an);
+        st.name = !bn.isEmpty() ? bn : (an == null ? "Jarvis" : an);
         BluetoothDevice a;
         synchronized (lock) {
             a = active;
@@ -817,7 +817,7 @@ public class BuddyService extends Service {
         }
         return new Notification.Builder(this, CH_STATUS)
                 .setSmallIcon(R.drawable.ic_stat_buddy)
-                .setContentTitle("Buddy Meja aktif")
+                .setContentTitle("Jarvis aktif")
                 .setContentText(text)
                 .setOngoing(true)
                 .setContentIntent(openAppIntent())

@@ -10,8 +10,8 @@ android {
         applicationId 'com.msims.buddymeja'
         minSdk 31          // Android 12 ke atas (kebenaran Bluetooth baharu)
         targetSdk 34
-        versionCode 3
-        versionName '0.3-fasa1'
+        versionCode 4
+        versionName '0.4-jarvis'
     }
 
     // Kunci debug tetap (kata laluan lalai Android "android" - bukan rahsia)
@@ -63,7 +63,12 @@ android {
 }
 
 dependencies {
-    // Ujian JVM sahaja; app sendiri tiada kebergantungan luar.
+    // "Hai Jarvis": pengesan kata panggilan luar talian (Vosk). Model dimuat turun
+    // ke app/src/main/assets/model-en-us oleh GitHub Actions (tidak disimpan dalam git).
+    implementation 'net.java.dev.jna:jna:5.13.0@aar'
+    implementation 'com.alphacephei:vosk-android:0.3.47@aar'
+
+    // Ujian JVM
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20240303'
 }

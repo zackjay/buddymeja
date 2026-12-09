@@ -14,13 +14,13 @@ import android.os.SystemClock;
 import android.view.View;
 
 /**
- * Watak "Buddy" (reka bentuk asal): robot kecil yang comel dengan kepala besar,
+ * Watak "Jarvis" (reka bentuk asal): robot kecil yang comel dengan kepala besar,
  * skrin muka bermata LED, antena bercahaya, cakera telinga, panel dada berlampu,
  * tangan dan kaki kecil. Warna, ekspresi LED dan gerak berubah ikut keadaan Claude.
  */
 public class FaceView extends View {
 
-    public enum Mood { OFFLINE, IDLE, BUSY, ATTENTION, HAPPY }
+    public enum Mood { OFFLINE, IDLE, BUSY, ATTENTION, HAPPY, LISTEN, THINK, TALK }
 
     // Palet ikut susunan Mood: {cangkerang atas, cangkerang bawah, cahaya latar, LED mata, pipi}
     private static final int[][] PALETTE = {
@@ -29,6 +29,9 @@ public class FaceView extends View {
             {0xFFFFD08A, 0xFFFF7EB3, 0xFFFF9F43, 0xFFFFE45E, 0xFFFF6B8B}, // BUSY: pic → merah jambu, LED kuning
             {0xFFFFF59A, 0xFFFFA62B, 0xFFFFD60A, 0xFFFFF27A, 0xFFFF7A9A}, // ATTENTION: kuning cerah
             {0xFFA8F7CF, 0xFF2EC4B6, 0xFF4ADE80, 0xFF7CFFB2, 0xFFFF7FA7}, // HAPPY: pudina → teal, LED hijau
+            {0xFFB5F0FF, 0xFF4FB3FF, 0xFF38BDF8, 0xFF9BFBFF, 0xFFFF8FB1}, // LISTEN: akua, telinga menyala
+            {0xFFE6CCFF, 0xFF9F7AEA, 0xFFA78BFA, 0xFFFFE45E, 0xFFFF8FB1}, // THINK: ungu, LED kuning
+            {0xFFFFC2E2, 0xFFB794F6, 0xFFF472B6, 0xFF5EF2FF, 0xFFFF7FA7}, // TALK: merah jambu → lavender
     };
     private static final int ALERT = 0xFFFF4D6D;
     private static final int SCREEN_TOP = 0xFF2A2540;
@@ -208,6 +211,17 @@ public class FaceView extends View {
                 amp = s * 0.13f;
                 bounce = Math.abs(sin(t * 4.5)) * amp;
                 break;
+            case LISTEN: // condong mendengar
+                bounce = (0.5f + 0.5f * sin(t * 3)) * s * 0.02f;
+                tilt = 6 + sin(t * 2) * 1.5f;
+                break;
+            case THINK: // bergoyang perlahan sambil berfikir
+                bounce = (0.5f + 0.5f * sin(t * 1.5)) * s * 0.02f;
+                tilt = sin(t * 1.6) * 4;
+                break;
+            case TALK: // terangguk kecil bila bercakap
+                bounce = Math.abs(sin(t * 9)) * s * 0.015f;
+                break;
             default: // OFFLINE: bernafas perlahan
                 squash = sin(t * 1.2) * 0.02f;
         }
@@ -255,6 +269,9 @@ public class FaceView extends View {
             if (mood == Mood.BUSY) on = (int) Math.floor(t * 6) % 3 == i;
             else if (mood == Mood.ATTENTION) on = pulse > 0.5f;
             else if (offline) on = false;
+            else if (mood == Mood.LISTEN) on = 0.5f + 0.5f * sin(t * 9 + i * 1.1) > 0.3f;
+            else if (mood == Mood.THINK) on = (int) Math.floor(t * 3) % 3 == i;
+            else if (mood == Mood.TALK) on = sin(t * 12 + i * 1.3) > -0.2f;
             else on = 0.5f + 0.5f * sin(t * 2 + i * 2) > 0.4f;
             int col = mood == Mood.ATTENTION ? ALERT : RAINBOW[i + (mood == Mood.HAPPY ? 3 : 0)];
             float lx = -s * 0.1f + i * s * 0.1f, ly = -s * 0.305f;
@@ -278,8 +295,12 @@ public class FaceView extends View {
             float ex = d * hw * 0.52f, ey = hy - hh * 0.5f;
             fill.setColor(shellDark);
             rr(c, d > 0 ? ex - s * 0.04f : ex - s * 0.06f, ey - s * 0.12f, s * 0.1f, s * 0.24f, s * 0.04f, fill);
-            fill.setColor(withAlpha(led, offline ? 0.3f : 0.6f + 0.4f * pulse));
-            c.drawCircle(ex + d * s * 0.015f, ey, s * 0.03f, fill);
+            if (mood == Mood.LISTEN) {
+                glowDot(c, ex + d * s * 0.015f, ey, s * 0.035f, led, 0.35f + 0.35f * pulse);
+            } else {
+                fill.setColor(withAlpha(led, offline ? 0.3f : 0.6f + 0.4f * pulse));
+                c.drawCircle(ex + d * s * 0.015f, ey, s * 0.03f, fill);
+            }
         }
 
         // Antena
@@ -326,14 +347,18 @@ public class FaceView extends View {
         ledStroke.setColor(ledColor);
         ledStroke.setShadowLayer(glow, 0, 0, led);
 
-        float big = mood == Mood.ATTENTION ? 1.2f : 1f;
+        float big = mood == Mood.ATTENTION ? 1.2f : (mood == Mood.LISTEN ? 1.1f : 1f);
         float ew = s * 0.085f * big, eh = s * 0.13f * big;
-        boolean blink = (t % 3.8f) < 0.14f && (mood == Mood.IDLE || mood == Mood.BUSY);
-        float look = 0;
+        boolean blink = (t % 3.8f) < 0.14f && (mood == Mood.IDLE || mood == Mood.BUSY || mood == Mood.TALK);
+        float look = 0, lookY = 0;
         if (mood == Mood.BUSY) look = sin(t * 2) * vw * 0.08f;
         if (mood == Mood.IDLE) look = sin(t * 0.6) * vw * 0.03f;
+        if (mood == Mood.THINK) {
+            look = vw * 0.07f;
+            lookY = -vh * 0.07f; // pandang ke atas-kanan
+        }
         for (int d = -1; d <= 1; d += 2) {
-            float ex = d * vw * 0.22f + look, ey = vcy - vh * 0.08f;
+            float ex = d * vw * 0.22f + look, ey = vcy - vh * 0.08f + lookY;
             if (offline) {
                 ledStroke.setStrokeWidth(s * 0.03f);
                 arc(c, ex, ey - eh * 0.2f, ew * 0.7f, 0.2 * Math.PI, 0.8 * Math.PI, ledStroke);
@@ -343,12 +368,12 @@ public class FaceView extends View {
             } else if (blink) {
                 ledStroke.setStrokeWidth(s * 0.035f);
                 c.drawLine(ex - ew * 0.7f, ey, ex + ew * 0.7f, ey, ledStroke);
-            } else if (mood == Mood.BUSY) {
+            } else if (mood == Mood.BUSY || mood == Mood.THINK) {
                 rr(c, ex - ew, ey - eh * 0.35f, ew * 2, eh * 0.7f, eh * 0.35f, ledFill);
             } else {
                 rr(c, ex - ew, ey - eh, ew * 2, eh * 2, ew, ledFill);
             }
-            if (!blink && (mood == Mood.IDLE || mood == Mood.ATTENTION)) {
+            if (!blink && (mood == Mood.IDLE || mood == Mood.ATTENTION || mood == Mood.LISTEN || mood == Mood.TALK)) {
                 fill.setColor(0xD9FFFFFF);
                 c.drawCircle(ex - ew * 0.35f, ey - eh * 0.45f, ew * 0.3f, fill);
                 if (mood == Mood.ATTENTION) {
@@ -373,8 +398,17 @@ public class FaceView extends View {
                 c.drawPath(path, ledStroke);
                 break;
             case ATTENTION:
+            case LISTEN:
                 oval(c, 0, my, s * 0.025f, s * 0.03f, ledStroke);
                 break;
+            case THINK:
+                c.drawLine(-s * 0.01f, my + s * 0.012f, s * 0.05f, my - s * 0.008f, ledStroke);
+                break;
+            case TALK: {
+                float open = 0.15f + 0.85f * Math.abs(sin(t * 13) * sin(t * 7.3));
+                oval(c, 0, my + s * 0.01f, s * 0.05f, s * (0.008f + 0.04f * open), ledFill);
+                break;
+            }
             case HAPPY:
                 path.reset();
                 path.moveTo(-s * 0.07f, my - s * 0.02f);
@@ -400,7 +434,26 @@ public class FaceView extends View {
                     c.drawText("Z", headRight + s * 0.02f + p * s * 0.3f, headTop + s * 0.1f - p * s * 0.35f, textPaint);
                 }
                 break;
-            case BUSY: {
+            case LISTEN:
+            case TALK: {
+                // gelombang bunyi dari cakera telinga (mendengar: kedua-dua belah; bercakap: dari mulut ke kanan)
+                float earY = baseY - bounce - s * 0.84f;
+                stroke.setStrokeWidth(s * 0.018f);
+                for (int k = 0; k < 3; k++) {
+                    float p = frac(t * 1.4f + k / 3f);
+                    stroke.setColor(withAlpha(led, (1 - p) * 0.9f));
+                    float rad = s * (0.06f + 0.16f * p);
+                    if (mood == Mood.LISTEN) {
+                        arc(c, cx - s * 0.47f, earY, rad, Math.toRadians(140), Math.toRadians(220), stroke);
+                        arc(c, cx + s * 0.47f, earY, rad, Math.toRadians(-40), Math.toRadians(40), stroke);
+                    } else {
+                        arc(c, cx + s * 0.47f, earY + s * 0.12f, rad, Math.toRadians(-35), Math.toRadians(35), stroke);
+                    }
+                }
+                break;
+            }
+            case BUSY:
+            case THINK: {
                 float bx = headRight + s * 0.02f, by = headTop + s * 0.02f;
                 fill.setColor(0xEBFFFFFF);
                 rr(c, bx - s * 0.02f, by - s * 0.2f, s * 0.34f, s * 0.16f, s * 0.08f, fill);

@@ -10,3 +10,6 @@ captures/
 keystore.properties
 # Kunci debug tetap (kata laluan lalai Android, bukan rahsia) - dikecualikan daripada peraturan di atas
 !app/debug.keystore
+
+# Model Vosk (dimuat turun semasa binaan)
+app/src/main/assets/model-en-us/
